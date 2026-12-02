@@ -1,0 +1,36 @@
+{
+  "production": {
+    "auth.js": "1eb4decbca6f76c2e58c71105c42dba32259ee04d407edc0e84e1d33b1100858",
+    "categories.js": "189bf33a42341a9adb1c970baa1717763590783ec195d44c9c019c6595de5c5a",
+    "category-descriptions.js": "4cdaccfe92eed780b2c38b425f40025d5e4a1312b7fc210284a0eb7a8c69f5fc",
+    "edit-session.js": "635f0f28ae8ec5e74bc719fb1016433a57025cab8b50fb7d02f8340191d63cbd",
+    "editor-assets.js": "6c4da318a4b1e0d27eaaae8d18979711c090a85723df0954657944bf8f5809bf",
+    "effective-list-type.js": "e1cf406ce37b86910b44acfae4dd6776cd6e93ca91fd673ebd278733299ea746",
+    "owner.js": "c60a3ba29612c39849ecb922e718bed4be21ffd781c23560fc15fb3d3a18cc19",
+    "phase34-migration.js": "47373ed689ac57f6e0d69c992441a3582636ddd4a512f59244a4d779e4aabf3c",
+    "phase34-samples.js": "0cacd13118ace4f9dc2195e0a46a6a7f714abc1ee633f69fa64c64ea61fd064a",
+    "phase35-maintenance-data.js": "f7796abc6f6ac400992bc390a01dbe37d21842a6fb0a89ca2fb2e289645f29b2",
+    "phase35-maintenance.js": "dd68bdd200881200307d82a8a037fc2bdd7219077072cd555c6ce65371ee8ceb",
+    "production-entry.mjs": "f4b3c634c2632ab9993d302548a5e11dc7ed5fcf04a3334fbe57adf548dd762f",
+    "records.js": "adf48182130896ef22f13e7c45d9641b38a48109990c6d8291572787465a2cdf",
+    "replace-list.js": "30d1559434d001cc950f0ec100fd1e7e38a080b773c9a7277d804005eab57da7",
+    "worker.mjs": "2a6f2bdd0a92dd419a0b3301740ebd7a426d7d19eb1d825b47de73ba1c3815ac"
+  },
+  "staging": {
+    "auth.js": "1eb4decbca6f76c2e58c71105c42dba32259ee04d407edc0e84e1d33b1100858",
+    "categories.js": "189bf33a42341a9adb1c970baa1717763590783ec195d44c9c019c6595de5c5a",
+    "category-descriptions.js": "4cdaccfe92eed780b2c38b425f40025d5e4a1312b7fc210284a0eb7a8c69f5fc",
+    "edit-session.js": "635f0f28ae8ec5e74bc719fb1016433a57025cab8b50fb7d02f8340191d63cbd",
+    "editor-assets.js": "9b795b8c20ccdf227d9fb1a107bc950983c7f495dc3f0ea3bc5b297b540f0bff",
+    "effective-list-type.js": "e1cf406ce37b86910b44acfae4dd6776cd6e93ca91fd673ebd278733299ea746",
+    "owner.js": "c60a3ba29612c39849ecb922e718bed4be21ffd781c23560fc15fb3d3a18cc19",
+    "phase34-migration.js": "47373ed689ac57f6e0d69c992441a3582636ddd4a512f59244a4d779e4aabf3c",
+    "phase34-samples.js": "0cacd13118ace4f9dc2195e0a46a6a7f714abc1ee633f69fa64c64ea61fd064a",
+    "phase35-maintenance-data.js": "f7796abc6f6ac400992bc390a01dbe37d21842a6fb0a89ca2fb2e289645f29b2",
+    "phase35-maintenance.js": "dd68bdd200881200307d82a8a037fc2bdd7219077072cd555c6ce65371ee8ceb",
+    "records.js": "adf48182130896ef22f13e7c45d9641b38a48109990c6d8291572787465a2cdf",
+    "replace-list.js": "30d1559434d001cc950f0ec100fd1e7e38a080b773c9a7277d804005eab57da7",
+    "staging-read-only.mjs": "89bea085ff85b8c7ceca213d6e6dcb57e7d493b1d68257b10610dde753b7c2cb",
+    "worker.mjs": "2a6f2bdd0a92dd419a0b3301740ebd7a426d7d19eb1d825b47de73ba1c3815ac"
+  }
+}

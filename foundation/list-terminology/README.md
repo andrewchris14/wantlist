@@ -18,6 +18,7 @@ python foundation/list-terminology/read-snapshot.py work/terminology-before.sqli
 python foundation/list-terminology/migration.py rehearse work/terminology-before.sqlite work/terminology-rehearsal.sqlite
 node foundation/list-terminology/compare-render.mjs work/terminology-baselines/production work/terminology-candidate/production work/terminology-before.sqlite work/terminology-rehearsal.sqlite
 node foundation/list-terminology/rehearse-browser.mjs work/terminology-baselines/production work/terminology-candidate work/terminology-rehearsal.sqlite
+node foundation/list-terminology/rehearse-backfilled-undo.mjs work/terminology-baselines/production work/terminology-candidate/production work/terminology-rehearsal.sqlite
 wrangler deploy --dry-run --config work/terminology-candidate/production/wrangler.json --outdir work/terminology-dry-run-production
 wrangler deploy --dry-run --config work/terminology-candidate/staging/wrangler.json --outdir work/terminology-dry-run-staging
 ```

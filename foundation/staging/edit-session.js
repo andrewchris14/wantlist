@@ -10,6 +10,9 @@ export function rebuildProjection(db,id,revision,stamp,metadata={},rebuildGroups
  // Patch metadata and membership together: the browse-index trigger runs once.
  return db.prepare(`UPDATE public_records SET revision=?,updated_at=?,public_json=json_set(public_json${patch},'$.revision',?,'$.updated_at',?,'$.list_type',(SELECT list_type FROM records WHERE id=?),'$.entry_order',COALESCE((SELECT json_extract(content_json,'$.entry_order') FROM records WHERE id=?),'natural')${rebuildGroups?",'$.groups',"+groups:''}) WHERE record_id=?`).bind(revision,stamp,...keys.flatMap(k=>['$.'+k,JSON.stringify(metadata[k])]),revision,stamp,id,id,...(rebuildGroups?[id]:[]),id);
 }
+function patchTerminology(db,id,revision,stamp,value){
+ return db.prepare("UPDATE public_records SET revision=?,updated_at=?,public_json=json_set(public_json,'$.revision',?,'$.updated_at',?,'$.non_card_items',json(?)) WHERE record_id=?").bind(revision,stamp,revision,stamp,JSON.stringify(value),id);
+}
 export async function editSession(db,input,requestHash,undoing=false){
  const row=await db.prepare(`SELECT r.id,r.revision,r.list_type,r.deleted_at,json_extract(r.content_json,'$.source_list_type') source_list_type,CASE WHEN r.list_type='uncertain' THEN EXISTS(SELECT 1 FROM record_groups g JOIN items i ON i.group_id=g.id WHERE g.record_id=r.id AND i.deleted_at IS NULL) ELSE 0 END has_entries,p.revision public_revision FROM records r JOIN public_records p ON p.record_id=r.id WHERE r.id=?`).bind(input.record_id).first();
  if(!row||row.deleted_at||row.revision!==input.revision||row.public_revision!==input.revision)fail('CONFLICT');
@@ -76,7 +79,10 @@ export async function editSession(db,input,requestHash,undoing=false){
  // original global addition ordinal, field ordering and stable identifiers.
  if(added.length)statements.push(st(`WITH additions AS MATERIALIZED (SELECT CAST(key AS INTEGER) ordinal,json_extract(value,'$.id') id,json_extract(value,'$.group_id') group_id,json_extract(value,'$.field_key') field_key,json_extract(value,'$.value') value,json_extract(value,'$.state') state FROM json_each(?)),bases AS MATERIALIZED (SELECT group_id,COALESCE((SELECT max(position) FROM items WHERE items.group_id=g.group_id),-1)+1 base FROM (SELECT DISTINCT group_id FROM additions) g) INSERT INTO items SELECT a.id,a.group_id,a.field_key,b.base+a.ordinal,a.value,a.state,1,NULL,CASE WHEN a.state='pending' THEN ? ELSE NULL END,NULL,NULL FROM additions a JOIN bases b ON b.group_id=a.group_id`,addedJSON,stamp));
  statements.push(st(`UPDATE records SET content_json=json_set(content_json${keys.map(()=>',?,json(?)').join('')}),list_type=?,revision=?,updated_at=? WHERE id=?`,...keys.flatMap(k=>['$.'+k,JSON.stringify(metadata[k])]),storedMode,revision,stamp,row.id));
- statements.push(rebuildProjection(db,row.id,revision,stamp,metadata,!!(changes.length||added.length||storedMode!==row.list_type)));
+ const terminologyOnly=keys.length===1&&keys[0]==='non_card_items'&&!changes.length&&!added.length&&storedMode===row.list_type;
+ statements.push(terminologyOnly
+   ?patchTerminology(db,row.id,revision,stamp,metadata.non_card_items)
+   :rebuildProjection(db,row.id,revision,stamp,metadata,!!(changes.length||added.length||storedMode!==row.list_type)));
  return commit(db,input,requestHash,statements,result);
 }
 export async function undoSession(db,input,requestHash){
@@ -89,7 +95,10 @@ export async function undoSession(db,input,requestHash){
  if(after.added_ids?.length)statements.push(st('UPDATE items SET deleted_at=? WHERE id IN (SELECT value FROM json_each(?))',stamp,JSON.stringify(after.added_ids)));
  statements.push(st(`UPDATE records SET content_json=json_set(content_json${keys.map(()=>',?,json(?)').join('')}),list_type=?,revision=?,updated_at=? WHERE id=?`,...keys.flatMap(k=>['$.'+k,JSON.stringify(before.metadata[k])]),before.list_type,revision,stamp,input.record_id));
  statements.push(st('INSERT INTO change_history VALUES(?,?,NULL,?,?,?,?,?)',crypto.randomUUID(),input.record_id,'owner','undo_session',JSON.stringify({history_id:h.id}),JSON.stringify({_record_revision:revision}),stamp));
- statements.push(rebuildProjection(db,input.record_id,revision,stamp,before.metadata,!!(h.changed_items||after.added_ids?.length||before.list_type!==after.list_type)));
+ const terminologyOnly=keys.length===1&&keys[0]==='non_card_items'&&!h.changed_items&&!after.added_ids?.length&&before.list_type===after.list_type;
+ statements.push(terminologyOnly
+   ?patchTerminology(db,input.record_id,revision,stamp,before.metadata.non_card_items)
+   :rebuildProjection(db,input.record_id,revision,stamp,before.metadata,!!(h.changed_items||after.added_ids?.length||before.list_type!==after.list_type)));
  return commit(db,input,requestHash,statements,result);
 }
 async function commit(db,input,sha,statements,result){

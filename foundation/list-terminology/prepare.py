@@ -163,6 +163,24 @@ def prepare(baseline, staging, output):
                                "keys.map(k=>k==='non_card_items'"
                                "?\x60'non_card_items',json(json_type(r.content_json,'$.non_card_items'))\x60"
                                ":\x60'${k}',json_extract(r.content_json,'$.${k}')\x60)")
+        repository_session = (STAGING / 'edit-session.js').read_text()
+        helper = repository_session.split('function patchTerminology', 1)[1].split('export async function editSession', 1)[0]
+        session = replace_once(session, 'export async function editSession',
+                               'function patchTerminology' + helper + 'export async function editSession')
+        session = replace_once(session, " if(keys.length)statements.push(st(`UPDATE public_records SET public_json=json_set(public_json${keys.map(()=>',?,json(?)').join('')}) WHERE record_id=?`,...keys.flatMap(k=>['$.'+k,JSON.stringify(metadata[k])]),row.id));\n statements.push(rebuildProjection(db,row.id,revision,stamp));",
+                               " const terminologyOnly=keys.length===1&&keys[0]==='non_card_items'&&!changes.length&&!added.length&&storedMode===row.list_type;\n"
+                               " if(terminologyOnly)statements.push(patchTerminology(db,row.id,revision,stamp,metadata.non_card_items));\n"
+                               " else{\n"
+                               "  if(keys.length)statements.push(st(`UPDATE public_records SET public_json=json_set(public_json${keys.map(()=>',?,json(?)').join('')}) WHERE record_id=?`,...keys.flatMap(k=>['$.'+k,JSON.stringify(metadata[k])]),row.id));\n"
+                               "  statements.push(rebuildProjection(db,row.id,revision,stamp));\n }")
+        session = replace_once(session, "'_record_revision',json_extract(after_json,'$._record_revision'),'added_ids'",
+                               "'_record_revision',json_extract(after_json,'$._record_revision'),'list_type',json_extract(after_json,'$.list_type'),'added_ids'")
+        session = replace_once(session, " if(keys.length)statements.push(st(`UPDATE public_records SET public_json=json_set(public_json${keys.map(()=>',?,json(?)').join('')}) WHERE record_id=?`,...keys.flatMap(k=>['$.'+k,JSON.stringify(before.metadata[k])]),input.record_id));",
+                               " const terminologyOnly=keys.length===1&&keys[0]==='non_card_items'&&!h.changed_items&&!after.added_ids?.length&&before.list_type===after.list_type;\n"
+                               " if(terminologyOnly)statements.push(patchTerminology(db,input.record_id,revision,stamp,before.metadata.non_card_items));\n"
+                               " else if(keys.length)statements.push(st(`UPDATE public_records SET public_json=json_set(public_json${keys.map(()=>',?,json(?)').join('')}) WHERE record_id=?`,...keys.flatMap(k=>['$.'+k,JSON.stringify(before.metadata[k])]),input.record_id));")
+        session = replace_once(session, ' statements.push(rebuildProjection(db,input.record_id,revision,stamp));',
+                               ' if(!terminologyOnly)statements.push(rebuildProjection(db,input.record_id,revision,stamp));')
         path.write_text(session)
         path = dest / 'editor-assets.js'
         assets = unwrap_assets(path.read_bytes())

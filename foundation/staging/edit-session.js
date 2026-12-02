@@ -65,7 +65,9 @@ export async function editSession(db,input,requestHash,undoing=false){
  const st=(sql,...params)=>db.prepare(sql).bind(...params);
  statements.push(st(`INSERT INTO mutation_receipts VALUES(?,?,?,CASE WHEN (SELECT revision FROM records WHERE id=?)=? THEN 1 ELSE 0 END,?,?)`,input.request_id,requestHash,row.id,row.id,input.revision,JSON.stringify(result),stamp));
  const historyId=crypto.randomUUID(),keys=Object.keys(metadata);
- const oldMeta=keys.length?`json_object(${keys.map(k=>`'${k}',json_extract(r.content_json,'$.${k}')`).join(',')})`:`json('{}')`;
+ const oldMeta=keys.length?`json_object(${keys.map(k=>k==='non_card_items'
+   ?`'non_card_items',json(json_type(r.content_json,'$.non_card_items'))`
+   :`'${k}',json_extract(r.content_json,'$.${k}')`).join(',')})`:`json('{}')`;
  statements.push(st(`INSERT INTO change_history SELECT ?,r.id,NULL,'owner','edit_session',json_object('metadata',json(${oldMeta}),'list_type',r.list_type,'items',json((SELECT json_group_array(json(${itemJSON})) FROM items i WHERE i.id IN (SELECT json_extract(value,'$.id') FROM json_each(?))))),?,? FROM records r WHERE r.id=?`,historyId,changesJSON,JSON.stringify({metadata,list_type:storedMode,added_ids:added.map(a=>a.id),_record_revision:revision}),stamp,row.id));
  for(const g of newGroups)statements.push(st('INSERT INTO record_groups VALUES(?,?,?,?,?,?,?)',g.id,row.id,g.kind,g.kind==='primary'?0:g.position,mode,'{}','["card_numbers","items","card_ranges"]'));
  // Join each change once by the existing item primary key; no per-column JSON scans.

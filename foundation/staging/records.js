@@ -5,7 +5,7 @@ import {replaceList} from './replace-list.js';
 import {inverseOf} from './owner.js';
 const fail=(code='INVALID')=>{const e=Error(code);e.code=code;throw e;};
 const statement=(sql,...params)=>({sql,params});
-const metadataKeys=['year','brand','set_name','category','section','notes','prefixes','uncertainty','set_size','display_category','entry_order'];
+const metadataKeys=['year','brand','set_name','category','section','notes','prefixes','uncertainty','set_size','display_category','entry_order','non_card_items'];
 const publicKeys=['id','display_year',...metadataKeys,'source_list_type','completed_sets','source_refs','creation_origin'];
 const modes=['want_list','have_list','complete','uncertain'];
 export async function catalog(db){return (await db.prepare(`SELECT id,revision,list_type,json_extract(content_json,'$.year') year,
@@ -34,6 +34,7 @@ function validateMetadata(data,creating=false){
   if((creating||'set_name'in data)&&(!data.set_name||!data.set_name.trim()))fail();
   for(const k of ['notes','prefixes','uncertainty'])if(k in data&&(!Array.isArray(data[k])||data[k].some(x=>typeof x!=='string'||x.length>10000)))fail();
 
+  if('non_card_items' in data && typeof data.non_card_items!=='boolean')fail();
   if('entry_order' in data && !['natural','original',null].includes(data.entry_order))fail();
   if(data.set_size!=null&&(!Number.isInteger(data.set_size)||data.set_size<1))fail();
 }
@@ -58,20 +59,29 @@ export async function mutate(db,input,preflight,prefetchedRow){
   }
   if(input.op==='edit_session'){validateMetadata(input.metadata||{});return editSession(db,input,requestHash);}
   if(input.op==='undo_session'){if(!undoing)fail();return undoSession(db,input,requestHash);}
-  if(['replace_list','restore_representation'].includes(input.op)){if(input.op==='restore_representation'&&!undoing)fail();validateMetadata(input.metadata||{});if(['Eau Claire Players','Milwaukee 8x10 List'].includes(input.metadata?.display_category))fail();return replaceList(db,input,requestHash);}
+  if(['replace_list','restore_representation'].includes(input.op)){
+    if(input.op==='restore_representation'&&!undoing)fail();
+    validateMetadata(input.metadata||{});
+    if(Object.hasOwn(input.metadata||{},'non_card_items')||
+      ['Eau Claire Players','Milwaukee 8x10 List'].includes(input.metadata?.display_category))fail();
+    return replaceList(db,input,requestHash);
+  }
   if(input.op==='add')return addOne(db,input,requestHash,prefetchedRow);
   if(['remove_item','restore_item'].includes(input.op))return removeRestoreOne(db,input,requestHash,prefetchedRow);
   if(input.op==='transition')return transitionOne(db,input,requestHash,prefetchedRow,undoing);
-  if(['edit','delete','restore'].includes(input.op))return editHeaderOne(db,input,requestHash,prefetchedRow,undoing);
+  if(['edit','delete','restore'].includes(input.op)){
+    if(Object.hasOwn(input.metadata||{},'non_card_items'))fail();
+    return editHeaderOne(db,input,requestHash,prefetchedRow,undoing);
+  }
   const stamp=new Date().toISOString(),sql=[];let r,before={},after={},itemId=null;
   if(input.op==='create'){
     if(['Eau Claire Players','Milwaukee 8x10 List'].includes(input.metadata?.display_category))fail();
     validateMetadata(input.metadata,true);const mode=input.list_type||'want_list';if(!modes.includes(mode))fail();
     const id='owner-record-'+crypto.randomUUID();
-    r={id,import_id:null,list_type:mode,revision:1,created_at:stamp,updated_at:stamp,deleted_at:null,content:{id,creation_origin:'owner',notes:[],prefixes:[],uncertainty:[],...input.metadata},groups:[]};
+    r={id,import_id:null,list_type:mode,revision:1,created_at:stamp,updated_at:stamp,deleted_at:null,content:{id,creation_origin:'owner',notes:[],prefixes:[],uncertainty:[],non_card_items:false,...input.metadata},groups:[]};
     sql.push(statement('INSERT INTO records VALUES(?,NULL,?,?,1,?,?,NULL)',id,mode,JSON.stringify(r.content),stamp,stamp));
   }else fail();
-  const add=(values,state,field='card_numbers')=>{
+  const add=(values,state,field='card_numbers',ordered=false)=>{
     if(!Array.isArray(values)||values.length>20||!['wanted','owned'].includes(state)||!['card_numbers','items'].includes(field))fail();
     if(!values.length)return;
     if(state==='wanted'&&r.list_type==='complete')fail();
@@ -80,14 +90,23 @@ export async function mutate(db,input,preflight,prefetchedRow){
     if(!g){const kind=r.groups.length?'mixed':'primary',position=kind==='primary'?0:Math.max(-1,...r.groups.filter(x=>x.kind==='mixed').map(x=>x.position))+1;
       g={id:'owner-group-'+crypto.randomUUID(),record_id:r.id,kind,position,list_type:mode,metadata_json:'{}',inventory_keys_json:'["card_numbers","items","card_ranges"]',entries:[]};r.groups.push(g);
       sql.push(statement('INSERT INTO record_groups VALUES(?,?,?,?,?,?,?)',g.id,r.id,kind,position,mode,g.metadata_json,g.inventory_keys_json));}
-    let pos=Math.max(-1,...g.entries.filter(i=>i.field_key===field).map(i=>i.position))+1;
-    after.items=[];
-    for(let value of values){value=value.trim();if(g.entries.some(i=>!i.deleted_at&&i.value===value))fail();
-      const i={id:'owner-item-'+crypto.randomUUID(),group_id:g.id,field_key:field,position:pos++,value,state,actionable:1,limitation:null,pending_at:null,received_at:null,deleted_at:null};g.entries.push(i);after.items.push(i);
+    let pos=ordered?g.entries.length:Math.max(-1,...g.entries.filter(i=>i.field_key===field).map(i=>i.position))+1;
+    for(let value of values){value=value.trim();if(!ordered&&g.entries.some(i=>!i.deleted_at&&i.value===value))fail();
+      const i={id:'owner-item-'+crypto.randomUUID(),group_id:g.id,field_key:field,position:pos++,value,state,actionable:1,limitation:null,pending_at:null,received_at:null,deleted_at:null};g.entries.push(i);
       sql.push(statement('INSERT INTO items VALUES(?,?,?,?,?,?,1,NULL,NULL,NULL,NULL)',i.id,g.id,field,i.position,value,state));}
   };
   if(input.op==='create'){
-    add(input.wanted||[],'wanted');add(input.owned||[],'owned');add(input.wanted_names||[],'wanted','items');add(input.owned_names||[],'owned','items');
+    if(input.draft_entries!==undefined){
+      const entries=input.draft_entries;
+      if(!Array.isArray(entries)||entries.length>500||entries.length&&!['want_list','have_list'].includes(r.list_type))fail();
+      if(['wanted','owned','wanted_names','owned_names'].some(key=>key in input))fail();
+      if(entries.some(entry=>!entry||!['card_numbers','items'].includes(entry.field_key)||typeof entry.value!=='string'))fail();
+      if(new Set(entries.map(entry=>entry.value.trim())).size!==entries.length)fail();
+      const state=r.list_type==='have_list'?'owned':'wanted';
+      for(const {value,field_key} of entries)add([value],state,field_key,true);
+    }else{
+      add(input.wanted||[],'wanted');add(input.owned||[],'owned');add(input.wanted_names||[],'wanted','items');add(input.owned_names||[],'owned','items');
+    }
     after={metadata:r.content,list_type:r.list_type,items:r.groups.flatMap(g=>g.entries).map(i=>({id:i.id,value:i.value,position:i.position,field_key:i.field_key,state:i.state}))};
   }else fail();
   const result={saved:true,record_id:r.id,revision:r.revision};
